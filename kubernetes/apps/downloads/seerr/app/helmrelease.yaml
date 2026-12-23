@@ -16,6 +16,10 @@ spec:
           reloader.stakater.com/auto: "true"
         labels:
           setGateway: "true"
+        pod:
+          labels:
+            # Opt out of allow-cluster-egress; must be on the pod, not the controller
+            egress.home.arpa/custom-egress: "true"
         containers:
           app:
             image:

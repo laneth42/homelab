@@ -1,0 +1,119 @@
+---
+# yaml-language-server: $schema=https://datreeio.github.io/CRDs-catalog/cilium.io/ciliumnetworkpolicy_v2.json
+# The egress rules only take effect because the pod carries the label
+# egress.home.arpa/custom-egress (see helmrelease.yaml). It opts the pod out of the
+# allow-cluster-egress CiliumClusterwideNetworkPolicy in the kochhaus-home repository.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seerr
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/instance: seerr
+      app.kubernetes.io/name: seerr
+  ingress:
+    # Public web UI
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: network
+            gateway.envoyproxy.io/owning-gateway-name: envoy-external
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    # Silo requests plugin, miru integration
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: default
+            app.kubernetes.io/instance: silo
+            app.kubernetes.io/controller: silo
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: default
+            app.kubernetes.io/instance: miru
+            app.kubernetes.io/name: miru
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    # VPN tunnel. Each direction uses its own source port, so packets from the
+    # gateway are not replies and need an ingress rule.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: vpn
+            app.kubernetes.io/instance: downloads-gateway
+            app.kubernetes.io/controller: pod-gateway
+      toPorts:
+        - ports:
+            - port: "8472"
+              protocol: UDP
+  egress:
+    # VPN tunnel: all internet traffic and the app's DNS lookups go through it, so
+    # Cilium sees only VXLAN to the gateway pod. The port is the Linux default (8472),
+    # not the 4789 declared on the gateway's Service.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: vpn
+            app.kubernetes.io/instance: downloads-gateway
+            app.kubernetes.io/controller: pod-gateway
+      toPorts:
+        - ports:
+            - port: "8472"
+              protocol: UDP
+    # client_init.sh pings the gateway pod before creating the tunnel, and exits if
+    # that fails. Its lookup of the gateway's address goes straight to kube-dns, which
+    # the allow-dns-egress CiliumClusterwideNetworkPolicy permits.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: vpn
+            app.kubernetes.io/instance: downloads-gateway
+            app.kubernetes.io/controller: pod-gateway
+      icmps:
+        - fields:
+            - type: EchoRequest
+              family: IPv4
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/instance: radarr
+        - matchLabels:
+            app.kubernetes.io/instance: radarr4k
+        - matchLabels:
+            app.kubernetes.io/instance: sonarr
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    # Silo's Jellyfin-compatible API; the only port silo's own policy accepts from seerr
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: default
+            app.kubernetes.io/instance: silo
+            app.kubernetes.io/controller: silo
+      toPorts:
+        - ports:
+            - port: "8096"
+              protocol: TCP
+    # Miru, configured in seerr as its Tautulli server
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: default
+            app.kubernetes.io/instance: miru
+            app.kubernetes.io/name: miru
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # Plex server; 192.168.20.0/24 bypasses the VPN
+    - toCIDR:
+        - 192.168.20.1/32
+      toPorts:
+        - ports:
+            - port: "32400"
+              protocol: TCP
+    # Email notifications: smtp-relay; 192.168.22.0/24 bypasses the VPN
+    - toCIDR:
+        - 192.168.22.25/32
+      toPorts:
+        - ports:
+            - port: "25"
+              protocol: TCP
