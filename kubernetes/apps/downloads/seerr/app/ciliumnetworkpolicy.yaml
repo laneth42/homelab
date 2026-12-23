@@ -103,6 +103,16 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    # Webhook notifications: chaski relays them to Pushover
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: default
+            app.kubernetes.io/instance: chaski
+            app.kubernetes.io/name: chaski
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
     # Plex server; 192.168.20.0/24 bypasses the VPN
     - toCIDR:
         - 192.168.20.1/32
