@@ -16,6 +16,7 @@ jobs:
     name: Flux Diff
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pull-requests: write
     strategy:
       matrix:
@@ -27,50 +28,40 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          path: pull
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Checkout Default Branch
-        uses: actions/checkout@v7
+      - name: Setup flate
+        uses: home-operations/flate/action@v0.8.3
         with:
-          ref: "${{ github.event.repository.default_branch }}"
-          path: default
+          base: "origin/${{ github.event.repository.default_branch }}"
 
       - name: Diff Resources
-        uses: docker://ghcr.io/allenporter/flux-local:v8.4.0
-        with:
-          args: >-
-            diff ${{ matrix.resources }}
-            --unified 6
-            --path /github/workspace/pull/${{ matrix.paths }}/flux
-            --path-orig /github/workspace/default/${{ matrix.paths }}/flux
-            --strip-attrs "helm.sh/chart,checksum/config,app.kubernetes.io/version,chart"
-            --limit-bytes 10000
-            --all-namespaces
-            --sources "laneth-kubernetes"
-            --output-file diff.patch
-
-      - name: Generate Diff
         id: diff
+        env:
+          FLATE_PATH: "./${{ matrix.paths }}/flux"
+          FLATE_SUPPLY: ./.github/flate/supply.yaml
+          RESOURCE: "${{ matrix.resources }}"
         run: |
-          echo "diff<<EOF" >> $GITHUB_OUTPUT
-          cat diff.patch >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-          echo "### Diff" >> $GITHUB_STEP_SUMMARY
-          echo '```diff' >> $GITHUB_STEP_SUMMARY
-          cat diff.patch >> $GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          flate diff "$RESOURCE" --output diff > "$RUNNER_TEMP/diff.patch"
+          if [ -s "$RUNNER_TEMP/diff.patch" ]; then
+            {
+              echo '```diff'
+              cat "$RUNNER_TEMP/diff.patch"
+              echo '```'
+            } > "$RUNNER_TEMP/comment.md"
+            { echo "### Diff"; cat "$RUNNER_TEMP/comment.md"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - if: ${{ steps.diff.outputs.diff != '' }}
+      - if: ${{ steps.diff.outputs.changed == 'true' }}
         name: Add comment
         uses: mshick/add-pr-comment@v3
         with:
           repo-token: "${{ secrets.GITHUB_TOKEN }}"
           message-id: "${{ github.event.pull_request.number }}/${{ matrix.paths }}/${{ matrix.resources }}"
-          message-failure: Diff was not successful
-          message: |
-            ```diff
-            ${{ steps.diff.outputs.diff }}
-            ```
+          message-path: "${{ runner.temp }}/comment.md"
+          truncate: simple
 
   # Summarize matrix https://github.community/t/status-check-for-a-matrix-jobs/127354/7
   flux-diff-success:

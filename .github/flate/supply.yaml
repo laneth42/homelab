@@ -1,0 +1,35 @@
+---
+# Placeholder inputs for rendering this repository offline with flate.
+# None of these values are real. The first two objects come from the cluster's
+# main repository; laneth-secrets is SOPS-encrypted, so flate cannot read it.
+# When you add a variable to laneth-secrets, add a placeholder for it here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-info
+  namespace: flux-system
+data:
+  CLUSTER: main
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-secrets
+  namespace: flux-system
+stringData:
+  CLUSTER_DOMAIN: cluster.example.com
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: laneth-secrets
+  namespace: flux-system
+stringData:
+  SECRET_BACKUP_FOLDER: /backup
+  SECRET_BACKUP_SERVER: backup.example.com
+  SECRET_MEDIA_SERVER: media.example.com
+  SECRET_PRIVATE_DOMAIN: private.example.com
+  SECRET_PUBLIC_DOMAIN: public.example.com
+  SECRET_VPN_HOST: vpn.example.com
+  SECRET_VPN_IP: 192.0.2.1
+  TIMEZONE: Etc/UTC
