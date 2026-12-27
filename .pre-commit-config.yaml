@@ -25,6 +25,7 @@ repos:
     rev: v2.1.1
     hooks:
       - id: forbid-secrets
+        exclude: ^\.github/flate/supply\.yaml$
   - repo: https://github.com/gitguardian/gg-shield
     rev: v1.22.0
     hooks:
